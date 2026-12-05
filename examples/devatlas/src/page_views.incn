@@ -1,0 +1,166 @@
+"""Full-page publication and profile mockups for the DevAtlas browser target."""
+
+from html import author_link, avatar, escape, icon, reaction_button, save_button
+from publications import Author, Publication, PublicationKind, kind_label
+
+
+def back_to_discovery() -> str:
+    return "<a class=\"back-link\" href=\"#discovery\">" + icon("arrow-right") + "Back to Discover</a>"
+
+
+def tag_list(tags: list[str]) -> str:
+    mut output = "<ul class=\"topic-list\" data-field=\"tags\" aria-label=\"Topics\">"
+    for tag in tags:
+        name = escape(tag)
+        output += f"<li>{name}</li>"
+    return output + "</ul>"
+
+
+def publication_header(item: Publication) -> str:
+    slug = escape(item.slug)
+    kind = kind_label(item.kind)
+    title = escape(item.title)
+    summary = escape(item.summary)
+    date = escape(item.date)
+    mut output = "".join(
+        ["<header class=\"page-hero\"><div class=\"wrap\">", back_to_discovery(), "<div class=\"detail-heading\"><div class=\"detail-heading-copy\">", f"<p class=\"page-kicker\" data-field=\"kind\">{kind}</p>", f"<h1 id=\"post-{slug}-title\" data-field=\"title\" tabindex=\"-1\">{title}</h1>", f"<p class=\"page-deck\" data-field=\"summary\">{summary}</p>", "<div class=\"page-byline\">", author_link(
+            item.author,
+        ), f"<time data-field=\"date\" datetime=\"{date}\">{date}</time></div>", "<div class=\"page-actions\">", reaction_button(
+            slug,
+            item.reactions,
+            true,
+        ), save_button(slug, true)],
+    )
+    if item.link != "":
+        link = escape(item.link)
+        output += f"<a class=\"button primary\" href=\"{link}\">View source" + icon("arrow-right") + "</a>"
+    output += "</div>"
+    if item.sponsor != "":
+        sponsor = escape(item.sponsor)
+        output += f"<p class=\"sponsorship-disclosure\">Sponsored · {sponsor}</p>"
+    output += "</div>"
+    if item.cover != "":
+        cover = escape(item.cover)
+        output += f"<div class=\"project-cover\"><img src=\"{cover}\" alt=\"\" width=\"360\" height=\"360\"></div>"
+    return output + "</div></div></header>"
+
+
+def publication_body(item: Publication) -> str:
+    slug = escape(item.slug)
+    mut chapter = 0
+    mut output = "<div class=\"reading-body\" data-field=\"body\">"
+    for paragraph in item.body.split("\n\n"):
+        if paragraph != "":
+            text = escape(paragraph)
+            output += f"<p>{text}</p>"
+    for section in item.sections:
+        heading = escape(section.heading)
+        text = escape(section.text)
+        output += f"<section class=\"reading-section\" id=\"section-{slug}-{chapter}\"><h2 tabindex=\"-1\">{heading}</h2><p>{text}</p></section>"
+        chapter += 1
+    output += "</div>"
+    if item.code_sample != "":
+        code = escape(item.code_sample)
+        output += f"<section class=\"project-sample\"><h2>First steps</h2><pre><code>{code}</code></pre></section>"
+    if len(item.checklist) > 0:
+        output += "<fieldset class=\"resource-checklist\"><legend>Reproducibility checklist</legend>"
+        for item_text in item.checklist:
+            text = escape(item_text)
+            output += f"<label><input type=\"checkbox\"><span>{text}</span></label>"
+        output += "</fieldset>"
+    return output
+
+
+def replies(item: Publication) -> str:
+    slug = escape(item.slug)
+    count = len(item.comments)
+    mut output = f"<section class=\"conversation page-conversation\" id=\"replies-{slug}\" data-field=\"replies\" aria-labelledby=\"replies-{slug}-title\"><h2 id=\"replies-{slug}-title\" tabindex=\"-1\">Replies <span data-page-replies>{count}</span></h2><ul data-comments>"
+    for comment in item.comments:
+        excerpt = escape(comment.text)
+        byline = author_link(comment.author)
+        output += f"<li>{byline}<p>{excerpt}</p></li>"
+    return output + "</ul><form data-comment><label>Join the discussion<textarea name=\"comment\" rows=\"3\" maxlength=\"800\" required></textarea></label><button class=\"button primary\" type=\"submit\">Post comment</button></form></section>"
+
+
+def reading_sidebar(item: Publication, items: list[Publication]) -> str:
+    bio = escape(item.author.bio)
+    mut output = "<aside class=\"detail-aside\" aria-label=\"Publication context\"><section class=\"side-card\"><h2>About the author</h2>" + author_link(
+        item.author,
+    ) + f"<p>{bio}</p>" + tag_list(item.tags) + "</section>"
+    if len(item.sections) > 0:
+        item_slug = escape(item.slug)
+        output += "<nav class=\"side-card outline-card\" aria-label=\"In this article\"><h2>In this article</h2><ul class=\"related-list\">"
+        mut chapter = 0
+        for section in item.sections:
+            name = escape(section.heading)
+            output += f"<li><a href=\"#section-{item_slug}-{chapter}\">{name}</a></li>"
+            chapter += 1
+        output += "</ul></nav>"
+    if len(items) > 1:
+        output += "<section class=\"side-card\"><h2>More on DevAtlas</h2><ul class=\"related-list\">"
+        mut shown = 0
+        for other in items:
+            if other.slug != item.slug and shown < 2:
+                slug = escape(other.slug)
+                title = escape(other.title)
+                kind = kind_label(other.kind)
+                output += f"<li><span>{kind}</span><a href=\"#post-{slug}\">{title}</a></li>"
+                shown += 1
+        output += "</ul></section>"
+    return output + "</aside>"
+
+
+pub def publication_page(item: Publication, items: list[Publication]) -> str:
+    slug = escape(item.slug)
+    kind = kind_label(item.kind).lower()
+    return f"<article class=\"page-view detail-page detail-{kind}\" id=\"post-{slug}\" data-page data-post=\"{slug}\" aria-labelledby=\"post-{slug}-title\" hidden>" + publication_header(
+        item,
+    ) + "<div class=\"wrap detail-grid\"><div class=\"detail-main\">" + publication_body(item) + replies(item) + "</div>" + reading_sidebar(
+        item,
+        items,
+    ) + "</div></article>"
+
+
+def profile_publications(author: Author, items: list[Publication]) -> str:
+    mut publications = "<section class=\"profile-section\"><h2>Publications</h2><ul class=\"profile-publications\">"
+    for item in items:
+        if item.author.slug == author.slug:
+            slug = escape(item.slug)
+            title = escape(item.title)
+            summary = escape(item.summary)
+            kind = kind_label(item.kind)
+            publications += f"<li><span>{kind}</span><a href=\"#post-{slug}\">{title}</a><p>{summary}</p></li>"
+    return publications + "</ul></section>"
+
+
+def profile_activity(author: Author, items: list[Publication]) -> str:
+    mut activity = ""
+    for item in items:
+        slug = escape(item.slug)
+        title = escape(item.title)
+        for comment in item.comments:
+            if comment.author.slug == author.slug:
+                excerpt = escape(comment.text)
+                activity += f"<li><a href=\"#replies-{slug}\">{title}</a><p>{excerpt}</p></li>"
+    if activity == "":
+        return ""
+    return "<section class=\"profile-section\"><h2>Community activity</h2><ul class=\"profile-activity\">" + activity + "</ul></section>"
+
+
+pub def author_page(author: Author, items: list[Publication]) -> str:
+    slug = escape(author.slug)
+    name = escape(author.name)
+    bio = escape(author.bio)
+    mut output = "".join(
+        [f"<section class=\"page-view profile-page\" id=\"author-{slug}\" data-page aria-labelledby=\"author-{slug}-title\" hidden>", "<header class=\"page-hero\"><div class=\"wrap\">", back_to_discovery(), "<div class=\"profile-heading\">", avatar(
+            author,
+        ), "<div>", f"<h1 id=\"author-{slug}-title\" data-field=\"title\" tabindex=\"-1\">{name}</h1>", f"<p class=\"page-deck\">{bio}</p>", "</div></div></div></header>", "<div class=\"wrap detail-grid\"><div class=\"detail-main\">", profile_publications(
+            author,
+            items,
+        ), profile_activity(author, items), "</div>"],
+    )
+    if len(author.skills) > 0:
+        output += "<aside class=\"detail-aside\" aria-label=\"Profile context\"><section class=\"side-card\"><h2>Topics</h2>" + tag_list(
+            author.skills,
+        ) + "</section></aside>"
+    return output + "</div></section>"
