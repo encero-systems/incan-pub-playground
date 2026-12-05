@@ -1,0 +1,192 @@
+"""Typed publication fixtures for the DevAtlas playground."""
+
+
+pub enum PublicationKind:
+    Project
+    Article
+    Discussion
+    Resource
+
+
+pub def kind_label(kind: PublicationKind) -> str:
+    match kind:
+        PublicationKind.Project => return "Project"
+        PublicationKind.Article => return "Article"
+        PublicationKind.Discussion => return "Discussion"
+        PublicationKind.Resource => return "Resource"
+
+
+pub model Author:
+    pub slug: str
+    pub name: str
+    pub initials: str
+    pub bio: str
+    pub skills: list[str] = []
+
+
+pub model Comment:
+    pub author: Author
+    pub text: str
+
+
+pub model PublicationSection:
+    pub heading: str
+    pub text: str
+
+
+pub model Publication:
+    pub slug: str
+    pub kind: PublicationKind
+    pub author: Author
+    pub title: str
+    pub summary: str
+    pub body: str
+    pub date: str
+    pub tags: list[str]
+    pub comments: list[Comment] = []
+    pub reactions: int = 0
+    pub link: str = ""
+    pub sponsor: str = ""
+    pub cover: str = ""
+    pub code_sample: str = ""
+    pub sections: list[PublicationSection] = []
+    pub checklist: list[str] = []
+
+
+pub model Activity:
+    pub author: Author
+    pub action: str
+    pub publication: Publication
+    pub excerpt: str
+
+
+pub model PublicationFeed:
+    pub publications: list[Publication]
+    pub activity: list[Activity]
+
+
+pub def devatlas() -> PublicationFeed:
+    maya = Author(
+        slug="maya-chen",
+        name="Maya Chen",
+        initials="MC",
+        bio="Language tooling, readable APIs, and documentation that starts with a working example.",
+        skills=["Language tooling", "Open source", "Technical writing"],
+    )
+    jordan = Author(
+        slug="jordan-lee",
+        name="Jordan Lee",
+        initials="JL",
+        bio="Exploring embedded storage and the parts of database design that make everyday queries simpler.",
+        skills=["Databases", "Architecture"],
+    )
+    imani = Author(
+        slug="imani-brooks",
+        name="Imani Brooks",
+        initials="IB",
+        bio="Build systems, release engineering, and practical notes on shipping small tools.",
+        skills=["Rust", "Build systems", "Release engineering"],
+    )
+    alex = Author(
+        slug="alex-rivera",
+        name="Alex Rivera",
+        initials="AR",
+        bio="Collects small, reproducible examples for data engineering and open-source projects.",
+        skills=["Spark", "Data engineering", "Learning"],
+    )
+    atlas = Author(
+        slug="devatlas-editors",
+        name="DevAtlas Editors",
+        initials="DA",
+        bio="The editorial account for the DevAtlas playground.",
+    )
+    incan = Publication(
+        slug="incan",
+        kind=PublicationKind.Project,
+        author=maya,
+        title="Incan — Python-shaped code at Rust speed",
+        summary="A programming language with familiar syntax, static typing, and access to Rust crates.",
+        body="Incan combines Python-style syntax with static types and compiles to Rust. Its Rust interop gives authors access to existing crates while keeping application code in Incan.\n\nStart with a small command-line program or explore the examples in the source repository.",
+        date="2026-12-05",
+        tags=["Languages", "Rust", "Open source"],
+        reactions=17,
+        comments=[Comment(author=jordan, text="I’d like to see how the examples handle dependencies across platforms."), Comment(
+            author=imani,
+            text="The direct crate imports are the bit I’d like to try in a real project.",
+        )],
+        link="https://github.com/encero-systems/incan",
+        cover="incan-project.webp",
+        code_sample="def main() -> None:\n    println(\"Hello, DevAtlas!\")",
+    )
+    embedded = Publication(
+        slug="embedded-database",
+        kind=PublicationKind.Article,
+        author=jordan,
+        title="Designing a lightweight embedded database",
+        summary="What changes when application storage lives in-process and travels with your data?",
+        body="A local database changes where you draw the boundary between the application and its data. Every decision about crash recovery, migration, and inspection lands close to the application.\n\nBegin with the reads and writes that actually need guarantees. A benchmark can tell you how fast a design is, while a restart test tells you what survives a failure.",
+        date="2026-12-04",
+        tags=["Databases", "Architecture"],
+        sections=[PublicationSection(
+            heading="Start with the recovery boundary",
+            text="Decide when a write counts as complete, then rehearse what happens if the process stops immediately afterward. The guarantee is easiest to test while the API is still small.",
+        ), PublicationSection(
+            heading="Leave a way to inspect the data",
+            text="A read-only inspection path gives maintainers somewhere to start when an upgrade fails. Keep a small, versioned fixture that can be opened by each supported release.",
+        )],
+        reactions=24,
+        comments=[Comment(author=alex, text="The restart-test point is easy to miss when you start with benchmarks."), Comment(
+            author=maya,
+            text="A versioned fixture would make these migration tests easier to review.",
+        ), Comment(author=imani, text="A read-only inspection tool is also handy when a deployment goes wrong.")],
+    )
+    packaging = Publication(
+        slug="packaging-rust",
+        kind=PublicationKind.Discussion,
+        author=imani,
+        title="Best approach for packaging Rust binaries?",
+        summary="I’m comparing release archives, package managers, and installers. What do you ship first?",
+        body="I’m preparing a small CLI for macOS, Linux, and Windows. I can build archives for each target, but I’m weighing how users will discover new releases and verify what they downloaded.\n\nIf you maintain a cross-platform CLI, what do you automate first? I’d especially like to hear how you verify the installed binary on each platform.",
+        date="2026-12-03",
+        tags=["Rust", "Release engineering"],
+        reactions=8,
+        comments=[Comment(author=maya, text="A clean install check caught issues that our build jobs missed."), Comment(
+            author=jordan,
+            text="Start with target archives and document how to check the release hashes.",
+        ), Comment(author=alex, text="I’d add a package manager once I knew where users were installing from."), Comment(
+            author=imani,
+            text="I’ll add an installed-binary smoke test to the next release.",
+        )],
+    )
+    resources = Publication(
+        slug="reproducible-spark",
+        kind=PublicationKind.Resource,
+        author=alex,
+        title="A small checklist for reproducible Spark examples",
+        summary="A practical starting point for examples that readers can run and reproduce locally.",
+        body="Pin the Spark and Python versions first, then write down the Java runtime. Keep input data small enough to inspect and choose one expected result to verify.\n\nRun the example in a fresh environment before sharing it, including any setup steps your reader will need.",
+        date="2026-12-02",
+        tags=["Spark", "Learning"],
+        checklist=["Pin Spark, Python, and Java versions.", "Include a small input dataset that readers can inspect.", "Specify the expected result.", "Run the instructions from a fresh environment."],
+        reactions=5,
+    )
+    spotlight = Publication(
+        slug="raytrace-cli",
+        kind=PublicationKind.Project,
+        author=atlas,
+        title="RayTrace CLI",
+        summary="Inspect AI coding agent activity inside sandboxes.",
+        body="RayTrace CLI is a project for inspecting AI coding agent activity inside sandboxes. This listing demonstrates how a sponsored project appears in the feed and on its publication page.",
+        date="2026-12-01",
+        tags=["Developer tools", "AI agents"],
+        sponsor="Illustrative placement",
+    )
+    return PublicationFeed(
+        publications=[incan, embedded, packaging, resources, spotlight],
+        activity=[Activity(author=jordan, action="commented on", publication=incan, excerpt=incan.comments[0].text), Activity(
+            author=alex,
+            action="shared",
+            publication=embedded,
+            excerpt=embedded.comments[0].text,
+        ), Activity(author=maya, action="joined", publication=packaging, excerpt=packaging.comments[0].text)],
+    )

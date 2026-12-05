@@ -1,0 +1,146 @@
+"""Lower a typed publication feed to the DevAtlas browser target."""
+
+from html import author_link, escape, icon, kind_icon, reaction_button, save_button
+from page_views import author_page, publication_page
+from publications import Activity, Author, Publication, PublicationFeed, PublicationKind, kind_label
+
+
+def dialog(slug: str, title: str, content: str) -> str:
+    safe_slug = escape(slug)
+    safe_title = escape(title)
+    return f"<dialog id=\"{safe_slug}\" aria-labelledby=\"{safe_slug}-title\"><div class=\"dialog-body\">" + "<form method=\"dialog\" class=\"dialog-close\"><button type=\"submit\" class=\"icon-button\" aria-label=\"Close\">" + icon(
+        "x",
+    ) + f"</button></form><h2 id=\"{safe_slug}-title\" data-field=\"title\">{safe_title}</h2>" + content + "</div></dialog>"
+
+
+def sponsor_label(item: Publication) -> str:
+    if item.sponsor != "":
+        return " · Sponsored"
+    return ""
+
+
+def publication_card(item: Publication) -> str:
+    slug = escape(item.slug)
+    kind = kind_label(item.kind)
+    title = escape(item.title)
+    summary = escape(item.summary)
+    date = escape(item.date)
+    classes = kind.lower()
+    tags = escape(" ".join(item.tags))
+    author = author_link(item.author)
+    sponsored = sponsor_label(item)
+    replies = len(item.comments)
+    return "".join(
+        [f"<article class=\"publication {classes}\" data-publication=\"{slug}\"", f" data-kind=\"{kind}\" data-date=\"{date}\" data-tags=\"{tags}\">", "<div class=\"publication-icon\" data-field=\"icon\">", icon(
+            kind_icon(kind),
+        ), "</div><div class=\"publication-info\">", f"<p class=\"publication-kind\" data-field=\"kind\">{kind}{sponsored}</p>", f"<h3><a data-field=\"title\" href=\"#post-{slug}\">{title}</a></h3>", f"<p class=\"summary\" data-field=\"summary\">{summary}</p>", f"<div class=\"publication-meta\"><span class=\"publication-author\">{author}</span>", f"<time datetime=\"{date}\">{date}</time></div></div>", "<div class=\"publication-actions\" role=\"group\" aria-label=\"Publication actions\">", f"<a class=\"icon-button\" data-field=\"discussion-link\" href=\"#replies-{slug}\" aria-label=\"Open discussion\">", icon(
+            "message-circle",
+        ), f"<span data-reply-count>{replies}</span></a>", reaction_button(slug, item.reactions, false), save_button(
+            slug,
+            false,
+        ), "</div></article>"],
+    )
+
+
+def activity_list(activities: list[Activity]) -> str:
+    mut output = "<ul class=\"activity-list\">"
+    for activity in activities:
+        slug = escape(activity.publication.slug)
+        verb = escape(activity.action)
+        title = escape(activity.publication.title)
+        excerpt = escape(activity.excerpt)
+        output += "<li>" + author_link(activity.author) + f" <span>{verb}</span> <a href=\"#post-{slug}\">{title}</a><p>{excerpt}</p></li>"
+    return output + "</ul>"
+
+
+def nav() -> str:
+    return "<header class=\"masthead\"><div class=\"wrap masthead-inner\"><a class=\"brand\" href=\"#home\">" + icon(
+        "triangle",
+    ) + "<span>DevAtlas</span></a><nav class=\"site-nav\" aria-label=\"Main\"><a class=\"current\" href=\"#discovery\" data-filter=\"All\" aria-current=\"true\">Discover</a><a href=\"#discovery\" data-filter=\"Project\">Projects</a><a href=\"#discovery\" data-filter=\"Article\">Articles</a><a href=\"#discovery\" data-filter=\"Discussion\">Discussions</a><a href=\"#discovery\" data-filter=\"Resource\">Resources</a></nav><form class=\"search\" role=\"search\">" + icon(
+        "search",
+    ) + "<label class=\"sr-only\" for=\"query\">Search DevAtlas</label><input id=\"query\" type=\"search\" placeholder=\"Search\"></form><button type=\"button\" class=\"button primary publish\" data-dialog=\"publish\">Publish</button></div></header>"
+
+
+def hero() -> str:
+    return "<section class=\"hero\"><img class=\"hero-art\" src=\"hero.webp\" alt=\"\" width=\"1120\" height=\"448\"><img class=\"hero-plane\" src=\"paper-plane.webp\" alt=\"\" width=\"840\" height=\"420\"><div class=\"wrap hero-copy\"><p class=\"eyebrow\">The developer commons</p><h1>Discover. Build. Share.<br><em>Together.</em></h1><p class=\"intro\">Projects, articles, discussions and resources from a community of builders, creators and open-source contributors.</p><div class=\"hero-actions\"><a class=\"button primary\" href=\"#discovery\">Explore the community" + icon(
+        "arrow-right",
+    ) + "</a><button type=\"button\" class=\"button secondary\" data-dialog=\"about\">" + icon("info") + "See how it works</button></div></div></section>"
+
+
+def feed_controls() -> str:
+    return "<div class=\"feed-controls\"><nav class=\"filters\" aria-label=\"Filter publications\"><button type=\"button\" class=\"filter active\" data-filter=\"All\" aria-pressed=\"true\">" + icon(
+        "sparkles",
+    ) + "For you</button><button type=\"button\" class=\"filter\" data-filter=\"Project\" aria-pressed=\"false\">Projects</button><button type=\"button\" class=\"filter\" data-filter=\"Article\" aria-pressed=\"false\">Articles</button><button type=\"button\" class=\"filter\" data-filter=\"Discussion\" aria-pressed=\"false\">Discussions</button><button type=\"button\" class=\"filter\" data-filter=\"Resource\" aria-pressed=\"false\">Resources</button><button type=\"button\" class=\"filter\" data-filter=\"Saved\" aria-pressed=\"false\">Saved</button></nav><label class=\"sort\"><span class=\"sr-only\">Sort publications</span><select id=\"sort\"><option value=\"recent\">Most recent</option><option value=\"active\">Most discussed</option></select></label></div>"
+
+
+def sidebar(feed: PublicationFeed) -> str:
+    mut output = "<aside class=\"sidebar\" aria-label=\"Community\"><section class=\"side-card\"><div class=\"side-heading\"><h2>" + icon(
+        "users",
+    ) + "Community activity</h2><a href=\"#recent-activity\">View all</a></div>" + activity_list(feed.activity) + "</section>"
+    output += "<section class=\"side-card\"><div class=\"side-heading\"><h2>" + icon("calendar") + "Upcoming</h2></div><a class=\"event\" href=\"#event-showcase\"><time datetime=\"2026-12-18\"><span>DEC</span>18</time><div><strong>DevAtlas Live: Builders’ Showcase</strong><span>Community demos and a live Q&amp;A</span></div></a></section>"
+    for item in feed.publications:
+        if item.sponsor != "":
+            slug = escape(item.slug)
+            title = escape(item.title)
+            summary = escape(item.summary)
+            output += "<section class=\"side-card sponsor\"><div class=\"side-heading\"><h2>" + icon("sparkles") + f"Sponsored</h2></div><a class=\"sponsor-link\" href=\"#post-{slug}\">" + icon(
+                "package",
+            ) + f"<div><strong>{title}</strong><p>{summary}</p></div></a></section>"
+    return output + "</aside>"
+
+
+def publish_form() -> str:
+    return dialog(
+        "publish",
+        "Publish to DevAtlas",
+        "\n        <p>Share a project, article, discussion or resource in this preview.</p>\n        <form id=\"publish-form\">\n          <label>Type<select name=\"kind\" required><option data-icon=\"package\">Project</option><option data-icon=\"file-text\">Article</option><option data-icon=\"message-circle\">Discussion</option><option data-icon=\"book-open\">Resource</option></select></label>\n          <label>Title<input name=\"title\" required maxlength=\"100\"></label>\n          <label>Summary<input name=\"summary\" required maxlength=\"200\"></label>\n          <label>Publication<textarea name=\"body\" required rows=\"5\" maxlength=\"4000\"></textarea></label>\n          <label>Tags <span>(optional)</span><input name=\"tags\" maxlength=\"120\" placeholder=\"Rust, Databases\"></label>\n          <button type=\"submit\" class=\"button primary\">Publish to preview</button>\n        </form>\n    ",
+    )
+
+
+pub def render_home(feed: PublicationFeed) -> str:
+    mut output = "<!doctype html>\n      <html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n      <meta name=\"generator\" content=\"Incan\"><meta name=\"description\" content=\"Discover and share developer projects, articles and discussions.\">\n      <title>DevAtlas · The developer commons</title><link rel=\"icon\" href=\"icons/triangle.svg\"><link rel=\"stylesheet\" href=\"style.css\">\n      <script type=\"module\" src=\"app.js\"></script></head><body>\n      <a class=\"skip\" href=\"#main-content\">Skip to content</a>\n    "
+    output += nav() + "<main id=\"main-content\"><div id=\"home\">" + hero() + "<div class=\"wrap discovery\" id=\"discovery\" tabindex=\"-1\"><section aria-label=\"Publications\">" + feed_controls() + "<p id=\"feed-status\" class=\"sr-only\" role=\"status\"></p><div id=\"feed\">"
+    mut authors: list[Author] = []
+    mut slugs: list[str] = []
+    for item in feed.publications:
+        output += publication_card(item)
+        if item.author.slug not in slugs:
+            slugs.append(item.author.slug)
+            authors.append(item.author)
+    output += "</div><div class=\"empty\" id=\"empty\" hidden><h3>No matching publications</h3><p>Clear the search or choose a different filter.</p><button class=\"button secondary\" id=\"reset-feed\" type=\"button\">Reset filters</button></div></section>" + sidebar(
+        feed,
+    ) + "</div></div><div id=\"pages\">"
+    for item in feed.publications:
+        output += publication_page(item, feed.publications)
+    for author in authors:
+        output += author_page(author, feed.publications)
+    draft_author = Author(slug="you", name="You", initials="Y", bio="Publications you create in this preview.")
+    output += author_page(draft_author, []) + "</div></main>"
+    output += "".join(
+        ["<footer class=\"footer\"><div class=\"wrap\">", "<span>DevAtlas · Playground preview</span>", "<a class=\"incan-credit\" href=\"https://incan.io/\">", "<img src=\"built-with-incan-mono.png\" width=\"2172\" height=\"724\" alt=\"Built with Incan\"></a></div></footer>", "<p class=\"sr-only\" role=\"status\" id=\"notification\"></p>"],
+    )
+    output += publish_form()
+    output += dialog("recent-activity", "Community activity", activity_list(feed.activity))
+    output += dialog(
+        "event-showcase",
+        "DevAtlas Live: Builders’ Showcase",
+        "<p><time datetime=\"2026-12-18\">December 18, 2026</time></p><p>A sample event for short demos and open Q&amp;A. Browse the project feed for the sort of work builders could bring.</p>",
+    )
+    output += dialog(
+        "about",
+        "How DevAtlas works",
+        "<p>Discover projects and resources, share what you’re learning, and discuss the work with other developers.</p><p>Try filtering the feed, opening a publication or contributing one of your own. The preview uses sample content. Your contributions live in this tab until it reloads.</p>",
+    )
+    draft = Publication(
+        slug="draft-template",
+        kind=PublicationKind.Project,
+        author=draft_author,
+        title="",
+        summary="",
+        body="",
+        date="",
+        tags=[],
+    )
+    output += "<template id=\"card-template\">" + publication_card(draft) + "</template>"
+    output += "<template id=\"detail-template\">" + publication_page(draft, []) + "</template>"
+    return output + "</body></html>\n"
