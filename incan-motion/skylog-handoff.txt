@@ -1,0 +1,119 @@
+Keep every telescope exposure. Count a retried upload only once.
+
+Work from the project root. The telescope assigns an immutable ID before sending a frame and reuses it on every retry. Separate exposures can have identical pixels. Preserve all tests and unrelated edits. Check callers of duplicate and inspect tests separately. If the task already passes, verify and report without changing source.
+
+The COMIC record describes a browser simulation. Inspect the source and verify independently before and after the patch.
+
+incan --version
+incan check src/main.incn
+incan test tests/test_sky.incn
+
+Return the failing input, the smallest justified diff, and the actual before and after results. If you cannot run Incan, report that explicitly.
+
+sky.Edit = Record {
+    revision: string
+    task: string
+    evidence: string
+    failed: string
+    changed: string
+    callers: string
+    stored: string
+    verify: string
+    assertion: string
+    inspect: string
+    recorded: string
+}
+sky.Edit << (
+    revision="r1",
+    task="Keep every telescope exposure. Count a retried upload only once.",
+    evidence="Simulated · 1 failed · 4 passed",
+    failed="test_equal_frames expected 2 got 1",
+    changed="none",
+    callers="should_store, delivery_status",
+    stored="E41 + E42 equal pixels = 1, E41 + retry E41 = 1",
+    verify="incan test tests/test_sky.incn",
+    assertion="tests/test_sky.incn:7",
+    inspect="src/policy.incn:2",
+    recorded="dev.17 · content fixture · build time"
+)
+
+--- src/policy.incn
+pub def duplicate(same_id: bool, same_data: bool) -> bool:
+    return same_data
+
+--- src/upload.incn
+from policy import duplicate
+
+pub def should_store(id_a: str, data_a: str, id_b: str, data_b: str) -> bool:
+    return not duplicate(id_a == id_b, data_a == data_b)
+
+--- src/receipt.incn
+from policy import duplicate
+
+pub def delivery_status(id_a: str, data_a: str, id_b: str, data_b: str) -> str:
+    if duplicate(id_a == id_b, data_a == data_b):
+        return "retry"
+    return "new"
+
+--- src/catalog.incn
+from upload import should_store
+
+pub def stored_count(id_a: str, data_a: str, id_b: str, data_b: str) -> int:
+    if should_store(id_a, data_a, id_b, data_b):
+        return 2
+    return 1
+
+--- src/main.incn
+from catalog import stored_count
+from receipt import delivery_status
+
+def main() -> None:
+    println(stored_count("E41", "dark", "E42", "dark"))
+    println(stored_count("E41", "dark", "E41", "dark"))
+    println(delivery_status("E41", "dark", "E42", "dark"))
+
+--- tests/test_sky.incn
+from catalog import stored_count
+from upload import should_store
+from receipt import delivery_status
+from std.testing import assert_eq
+
+def test_equal_frames() -> None:
+    assert_eq(stored_count("E41", "dark", "E42", "dark"), 2)
+
+def test_lost_ack() -> None:
+    assert_eq(stored_count("E41", "dark", "E41", "dark"), 1)
+
+def test_different_frames() -> None:
+    assert_eq(stored_count("E41", "dark", "E42", "light"), 2)
+
+def test_store_new() -> None:
+    assert should_store("E41", "dark", "E42", "light")
+
+def test_new_receipt() -> None:
+    assert_eq(delivery_status("E41", "dark", "E42", "light"), "new")
+
+--- loaf.toml
+[project]
+name = "skylog"
+version = "0.1.0"
+
+--- recorded-dev17.txt (prior run, verify independently)
+test_sky.incn::test_equal_frames FAILED
+
+running 1 test
+test test_equal_frames ... FAILED
+
+failures:
+
+failures:
+    test_equal_frames
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+AssertionError: assertion failed: left != right
+  --> source/loaves/incan_stdlib_testing/src/testing.incn:358:5
+test_sky.incn::test_lost_ack PASSED
+test_sky.incn::test_different_frames PASSED
+test_sky.incn::test_store_new PASSED
+test_sky.incn::test_new_receipt PASSED

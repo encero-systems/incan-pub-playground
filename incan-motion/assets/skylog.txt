@@ -1,0 +1,160 @@
+Skylog · telescope deliveries · Incan 0.6.0-dev.17 · macOS arm64 · 30 December 2026
+Five modules, five unchanged tests. All revisions differ only in src/policy.incn.
+See README.md inside skylog.zip. Paths shortened to the example directory.
+A uses the included file. B uses edits/body.txt. C uses edits/fix.txt.
+The optional signature check uses edits/signature.txt.
+
+WARM TEST LOOP · milliseconds from spawning the CLI to exit
+One priming pass (round 0), followed by three repetitions on the same working directory.
+Order per round: A test, B test, optional signature check, C test. Repeated inputs
+can hit caches. Times exclude editing and agent work. The medians exclude round 0.
+The 0.00s in a single-test diagnostic is internal to that run, not the CLI latency.
+
+round / revision / ms
+0 A 754
+0 B 737
+0 sig 96
+0 C 703
+1 A 587
+1 B 604
+1 sig 65
+1 C 561
+2 A 590
+2 B 584
+2 sig 58
+2 C 573
+3 A 599
+3 B 607
+3 sig 68
+3 C 562
+Medians: A 590 ms · B 604 ms · signature check 65 ms · C 562 ms
+
+SEPARATE BUILD SERIES · incan build src/main.incn --engine-report
+One invocation per state after warm tests, in the order shown. Selected counters only.
+A 1197 ms plan_module_reuses=0 body_evaluations=1 whole_unit_compiles=0
+B 1141 ms plan_module_reuses=4 body_evaluations=1 whole_unit_compiles=0
+C 1161 ms plan_module_reuses=4 body_evaluations=1 whole_unit_compiles=0
+same 213 ms plan_module_reuses=0 body_evaluations=0 whole_unit_compiles=0
+
+REVISION A · incan inspect codegraph src --query callers duplicate
+call skylog::receipt::delivery_status src/receipt.incn:4
+call skylog::upload::should_store src/upload.incn:4
+
+incan inspect codegraph src --query callers should_store
+call skylog::catalog::stored_count src/catalog.incn:4
+
+A · incan test tests/test_sky.incn · exit 1
+test_sky.incn::test_equal_frames FAILED
+
+running 1 test
+test test_equal_frames ... FAILED
+
+failures:
+
+failures:
+    test_equal_frames
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+AssertionError: assertion failed: left != right
+  --> source/loaves/incan_stdlib_testing/src/testing.incn:358:5
+test_sky.incn::test_lost_ack PASSED
+test_sky.incn::test_different_frames PASSED
+test_sky.incn::test_store_new PASSED
+test_sky.incn::test_new_receipt PASSED
+
+incan run src/main.incn
+1
+1
+retry
+
+B · incan test tests/test_sky.incn · exit 1
+test_sky.incn::test_equal_frames PASSED
+test_sky.incn::test_lost_ack FAILED
+
+running 1 test
+test test_lost_ack ... FAILED
+
+failures:
+
+failures:
+    test_lost_ack
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+AssertionError: assertion failed: left != right
+  --> source/loaves/incan_stdlib_testing/src/testing.incn:358:5
+test_sky.incn::test_different_frames PASSED
+test_sky.incn::test_store_new PASSED
+test_sky.incn::test_new_receipt PASSED
+
+incan run src/main.incn
+2
+2
+new
+
+C · incan test tests/test_sky.incn · exit 0
+test_sky.incn::test_equal_frames PASSED
+test_sky.incn::test_lost_ack PASSED
+test_sky.incn::test_different_frames PASSED
+test_sky.incn::test_store_new PASSED
+test_sky.incn::test_new_receipt PASSED
+
+incan run src/main.incn
+2
+1
+new
+
+Optional signature · incan check src/main.incn
+type error: Missing required argument 'by_id' when calling 'duplicate'
+  --> src/receipt.incn:4:8
+    |
+  4 |     if duplicate(id_a == id_b, data_a == data_b):
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  --> src/policy.incn:1:1
+    |
+  1 | pub def duplicate(same_id: bool, same_data: bool, by_id: bool) -> bool:
+    | ----------------------------------------------------------------------- declaration of `duplicate`
+
+type error: Missing required argument 'by_id' when calling 'duplicate'
+  --> src/upload.incn:4:16
+    |
+  4 |     return not duplicate(id_a == id_b, data_a == data_b)
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  --> src/policy.incn:1:1
+    |
+  1 | pub def duplicate(same_id: bool, same_data: bool, by_id: bool) -> bool:
+    | ----------------------------------------------------------------------- declaration of `duplicate`
+
+LENS · separate fixtures · archived output
+Orion
+Lyra
+
+readonly.out
+error[INCAN-T0102]: Method 'rename' assigns to 'self.label' but takes 'self'
+  --> readonly.incn:8:9
+    |
+  8 |         self.label = name
+    |         ^^^^^^^^^^
+  = note: A method that changes the object it is called on says so in its receiver; a plain 'self' method only reads it
+  = hint: Declare the receiver as 'mut self': def rename(mut self, ...)
+
+
+VOCAB · incan check demos/without_import.incn
+incan check: syntax error: Expected identifier, found Newline
+  --> demos/without_import.incn:3:13
+    |
+  3 |     observe:
+    |             ^
+
+
+demos/starlight/consumer · incan check src/main.incn · duplicate
+error: vocab desugar pass failed: vocabulary provider `starlight`: Duplicate exposure ID E41
+  --> src/main.incn:6:9
+    |
+  6 |         "E41"
+    |         ^^^^^
+
+incan run src/main.incn · distinct IDs
+E41
+E42
