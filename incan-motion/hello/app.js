@@ -162,6 +162,20 @@ const extra1=byId("extra1");
 const extra2=byId("extra2");
 const listing0=byId("listing0");
 const finish=byId("finish");
+const sky=document.querySelector("[data-motion-slot=sky]");
+const clock=byId("skyClock");
+function toggleSky(){
+sky.motion.command("toggle");
+clock.textContent=(sky.motion.status().paused?"Resume sky":"Pause sky");
+}
+function syncSky(){
+clock.hidden=reduce.matches;
+clock.textContent="Pause sky";
+}
+const reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
+reduce.addEventListener("change",syncSky);
+clock.addEventListener("click",toggleSky);
+syncSky();
 let step=-1;
 let fixed=false;
 function greet(name){
