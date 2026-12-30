@@ -76,7 +76,7 @@ def tips(s: Strand, n: int, cloth: Loom) -> DocumentNode:
     return layer(fibers)
 
 
-def ribbon(s: Strand, n: int, detailed: bool, paper: bool, mono: bool) -> DocumentNode:
+def ribbon(s: Strand, n: int, detailed: bool, paper: bool, mono: bool, prefix: str) -> DocumentNode:
     mut angle = 0.0
     mut lane = n-1
     if n>=3:
@@ -124,10 +124,12 @@ def ribbon(s: Strand, n: int, detailed: bool, paper: bool, mono: bool) -> Docume
         begin = end+gap*2
     if detailed:
         rows.append(tips(s,n,cloth))
-    return layer(rows,at=rotate(angle)+shift(0,lane*cloth.pitch),name=s.name)
+    return layer(rows,at=rotate(angle)+shift(0,lane*cloth.pitch),name=prefix+s.name)
 
 
-pub def logo(detailed: bool, paper: bool, mono: bool) -> str:
+pub def mark(detailed: bool, paper: bool, mono: bool, prefix: str="") -> DocumentNode:
+    """Compact studies can share a page with the full material edition."""
+    assert not detailed or prefix==""
     mut parts: list[DocumentNode] = []
     strands = palette()
     if detailed:
@@ -138,6 +140,10 @@ pub def logo(detailed: bool, paper: bool, mono: bool) -> str:
         parts.append(resources(dyes))
     mut threads: list[DocumentNode] = []
     for n in range(6):
-        threads.append(ribbon(strands[n],n,detailed,paper,mono))
+        threads.append(ribbon(strands[n],n,detailed,paper,mono,prefix))
     parts.append(layer(threads,at=rotate(45.0)))
-    return render(drawing("Pallay",1000,1000,parts,x=-500,y=-500))
+    return drawing("Pallay",1000,1000,parts,x=-500,y=-500)
+
+
+pub def logo(detailed: bool, paper: bool, mono: bool) -> str:
+    return render(mark(detailed,paper,mono))
