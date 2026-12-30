@@ -143,6 +143,55 @@ function mount(plan,root,options={}){
 }
 
 const plan={"schema":"pallay.browser-plan.v1","name":"hello","semanticContract":"hello","state":[],"transitions":[],"presentations":[],"events":[],"activities":[]};
+function playback(){
+const openIndex=document.getElementById("openIndex");
+const closeIndex=document.getElementById("closeIndex");
+const lessonIndex=document.getElementById("lessonIndex");
+const findLesson=document.getElementById("findLesson");
+const emptyIndex=document.getElementById("emptyIndex");
+function filterIndex(){
+const query=findLesson.value.trim().toLowerCase();
+let hits=0;
+for(const link of lessonIndex.querySelectorAll("a")){
+link.hidden=(!link.textContent.toLowerCase().includes(query));
+if((!link.hidden)){
+hits=(hits+1);
+}
+}
+for(const heading of lessonIndex.querySelectorAll("nav > small")){
+heading.hidden=(query.length>0);
+}
+emptyIndex.hidden=(hits>0);
+}
+function showIndex(){
+findLesson.value="";
+filterIndex();
+lessonIndex.showModal();
+lessonIndex.querySelector("[aria-current]").scrollIntoView({block:"nearest"});
+}
+function hideIndex(){
+lessonIndex.close();
+}
+openIndex.addEventListener("click",showIndex);
+closeIndex.addEventListener("click",hideIndex);
+findLesson.addEventListener("input",filterIndex);
+const sky=document.querySelector("[data-motion-slot=sky]");
+const clock=document.getElementById("skyClock");
+function toggleSky(){
+sky.motion.command("toggle");
+clock.textContent=(sky.motion.status().paused?"Resume sky":"Pause sky");
+}
+function syncSky(){
+clock.hidden=reduce.matches;
+clock.textContent="Pause sky";
+}
+const reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
+reduce.addEventListener("change",syncSky);
+clock.addEventListener("click",toggleSky);
+syncSky();
+}
+playback();
+
 function firstContact(){
 function byId(id){
 return document.getElementById(id);
@@ -162,20 +211,6 @@ const extra1=byId("extra1");
 const extra2=byId("extra2");
 const listing0=byId("listing0");
 const finish=byId("finish");
-const sky=document.querySelector("[data-motion-slot=sky]");
-const clock=byId("skyClock");
-function toggleSky(){
-sky.motion.command("toggle");
-clock.textContent=(sky.motion.status().paused?"Resume sky":"Pause sky");
-}
-function syncSky(){
-clock.hidden=reduce.matches;
-clock.textContent="Pause sky";
-}
-const reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
-reduce.addEventListener("change",syncSky);
-clock.addEventListener("click",toggleSky);
-syncSky();
 let step=-1;
 let fixed=false;
 function greet(name){
@@ -262,5 +297,90 @@ next.addEventListener("click",(()=>(show((step+1)))));
 show(0);
 }
 firstContact();
+
+function codeView(){
+const programText=document.getElementById("programText");
+const copySource=document.getElementById("copySource");
+const getSource=document.getElementById("getSource");
+const programView=document.getElementById("programView");
+const switchView=document.getElementById("switchView");
+const runNote=document.getElementById("runNote");
+const download=document.getElementById("save");
+function highlight(target,source){
+target.replaceChildren();
+const terms=["def","return","pub","if","else","match","enum","model","mut","for","in","continue","and","or","true","false"];
+const types=["int","bool","list","str","None","Heading","Sample"];
+const pattern=new RegExp("(f?\"(?:\\\\.|[^\"\\\\])*\"|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+)","g");
+for(const piece of source.split(pattern)){
+const part=document.createElement("span");
+part.textContent=piece;
+if(terms.includes(piece)){
+part.className="syntax-key";
+}
+if(types.includes(piece)){
+part.className="syntax-type";
+}
+if(piece.includes("\"")){
+part.className="syntax-text";
+}
+target.append(part);
+}
+}
+for(const sample of document.querySelectorAll(".sample-code")){
+highlight(sample,sample.textContent);
+}
+const rows=document.querySelectorAll(".follow");
+const followNote=document.getElementById("followNote");
+function showRow(choice){
+for(const button of rows){
+button.setAttribute("aria-pressed",String((button===choice)));
+}
+for(const line of document.querySelectorAll(".sample-code")){
+line.dataset.active=(line.id===choice.dataset.line);
+}
+highlight(document.getElementById("worked1"),(("    println("+choice.textContent)+")"));
+followNote.textContent=choice.dataset.note;
+}
+for(const button of rows){
+button.closest("tr").addEventListener("click",(()=>(showRow(button))));
+}
+showRow(rows[0]);
+function display(){
+const code=(location.hash==="#code");
+const practice=(location.hash==="#practice");
+const mode=(code?"code":(practice?"practice":"learn"));
+programView.hidden=(!code);
+document.body.dataset.view=mode;
+for(const tab of document.querySelectorAll(".chapter-actions a")){
+tab.setAttribute("aria-current",String((tab.hash===("#"+mode))));
+}
+for(const link of document.querySelectorAll("#lessonIndex .lesson-link,.turn-page a")){
+link.hash=(code?"#code":"");
+}
+window.scrollTo(0,0);
+if(!code)return;
+copySource.textContent="Copy code";
+getSource.hidden=download.hidden;
+copySource.hidden=download.hidden;
+runNote.hidden=download.hidden;
+getSource.href=download.href;
+const raw=decodeURIComponent(download.href.split(",")[1]);
+highlight(programText,(download.hidden?"Enter a name in the lesson to see your program.":raw));
+}
+async function copy(){
+try{
+(await navigator.clipboard.writeText(programText.textContent));
+copySource.textContent="Copied";
+}catch(err){
+const selection=window.getSelection();
+selection.selectAllChildren(programText);
+copySource.textContent="Text selected";
+}
+}
+copySource.addEventListener("click",copy);
+window.addEventListener("hashchange",display);
+display();
+}
+codeView();
 
 })()
