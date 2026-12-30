@@ -1,0 +1,97 @@
+"""Direct three independent clocks. Scroll owns the lens, touch owns the traveling light."""
+from score import Scene, Score, tween, linear, swing, together, sequence
+from motion_web import program
+from loom import palette, logo, Loom
+from std.fs import Path
+from targets.motion_stage import StageCopy, stage_page
+
+
+def unweave() -> Score:
+    mut stage = Scene()
+    stage.cue("fiber",0)
+    stage.after("crossing","fiber",45)
+    stage.after("mark","crossing",320)
+    stage.at("fiber",together([
+        tween("pull",0,1000,385),
+        tween("tilt",238,0,350),
+        sequence([tween("roll",-45,185,158),tween("roll",185,0,207)]),
+        tween("focus",0,1000,275),
+        tween("tension",1000,0,340),
+        swing("spread",0,1000,184,0,176),
+        swing("draw",0,1000,145,0,170).delayed(37),
+        tween("lettering",1000,0,112),
+    ]))
+    stage.at("crossing",together([
+        swing("center",0,1000,95,118,117),
+        swing("loosen",0,1000,101,82,92),
+        swing("orbit",0,1000,119,35,102).delayed(19),
+        sequence([tween("spin",0,2000,110),tween("spin",2000,6283,172)]),
+        linear("sweep",-1500,1500,236),
+        swing("lock",0,1000,12,0,45).delayed(277),
+    ]))
+    stage.at("mark",tween("caption",0,1000,85))
+    return stage.resolve().unwrap()
+
+
+def illumination() -> Score:
+    mut stage = Scene()
+    stage.cue("first",0)
+    stage.after("breath","first",135)
+    stage.at("first",together([
+        tween("ignite",640,1000,72),
+        tween("arrival",1000,0,117),
+        linear("drift",0,6283,135),
+        tween("settle",1000,0,130),
+        linear("glint",-1800,1900,135),
+    ]))
+    stage.at("breath",together([
+        swing("sway",0,1000,175,0,185),
+        linear("drift",0,6283,360),
+        swing("luster",0,1000,91,0,269),
+        linear("glint",-1900,1900,360),
+    ]))
+    return stage.resolve().unwrap()
+
+
+def pluck() -> Score:
+    mut stage = Scene()
+    stage.cue("touch",0)
+    stage.at("touch",together([
+        swing("energy",0,1000,7,0,71),
+        linear("wave",0,2200,78),
+        swing("fray",0,1000,11,0,61),
+        sequence([tween("lift",0,1000,10),tween("lift",1000,-320,14),
+                  tween("lift",-320,150,13),tween("lift",150,0,17)]),
+    ]))
+    return stage.resolve().unwrap()
+
+
+def emit(name: str, data: str) -> None:
+    Path("web/"+name).write_text(data,encoding="utf-8",errors="strict",newline=None).unwrap()
+
+
+def main() -> None:
+    light = illumination()
+    camera = unweave()
+    touch = pluck()
+    assert camera.sample(0).value("pull")==0
+    assert camera.sample(camera.duration).value("pull")==1000
+    assert light.sample(light.duration).value("sway")==0
+    assert touch.sample(touch.duration).value("energy")==0
+    emit("camera.comic",program(camera,20).unwrap())
+    emit("light.comic",program(light,20,light.start_of("breath")).unwrap())
+    emit("pluck.comic",program(touch,20).unwrap())
+    emit("pallay.svg",logo(true,false,false))
+    emit("symbol.svg",logo(false,false,false))
+    emit("paper.svg",logo(false,true,false))
+    emit("mono.svg",logo(false,false,true))
+    mut colors: list[str] = []
+    for strand in palette():
+        colors.append(strand.color)
+    copy = StageCopy(
+        name="Pallay",headline="Build the",emphasis="weave.",
+        instruction="Pull a strand. Press play or drag the timeline to see where it belongs.",
+        finale="Six strands.",ending="Nine crossings.",gesture="Pluck the woven strands",
+    )
+    cloth = Loom()
+    emit("index.html",stage_page(copy,colors,cloth.attributes()))

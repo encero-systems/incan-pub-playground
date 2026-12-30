@@ -1,0 +1,114 @@
+"""A tiny illustrated network. One Motion channel owns the progress of a signal."""
+from score import Scene, Score, linear
+from std.fs import Path
+from document.controls import Figure, Toggle, Notice
+from document.illustration import render
+from targets.figure_web import browser_page, styled
+from targets.switch_web import paint, show, PaintRule
+from weave.switches import Switches, Outcome
+from weave.switch_comic import SwitchTable
+from weave.contracts import state, choose, negate, literal, Value, Expression
+from sky import sky
+from signal_style import appearance
+
+
+pub model Transmission:
+    pub seconds: int = 6
+    pub ink: str = "#ffc365"
+
+    pub def flight(self) -> Score:
+        assert self.seconds>=1 and self.seconds<=60
+        mut scene = Scene()
+        scene.cue("send",0)
+        scene.at("send",linear("distance",0,1000,self.seconds*50))
+        return scene.resolve().unwrap()
+
+
+pub def edition() -> Transmission:
+    return Transmission(seconds=6,ink="#ffc365")
+
+
+pub def network() -> Figure:
+    return Figure(
+        name="orbit",label="Signal settings",picture=sky(prefix="live-",interactive=true),
+        controls=[
+            Toggle(name="loss",label="Relay offline"),
+            Toggle(name="skip",label="Bypass relay"),
+            Toggle(name="aqua",label="Aqua signal"),
+            Toggle(name="slow",label="Half speed",moving=true),
+            Toggle(name="hold",label="Pause",moving=true),
+        ],
+        messages=[
+            Notice(name="twohop",words="Relay receives the message from Home and passes it on to Haven."),
+            Notice(name="blocked",words="The message can’t get through. Select Bypass relay to send it directly to Haven."),
+            Notice(name="onehop",words="Home now sends directly to Haven. This route works even when Relay is offline."),
+        ],
+    )
+
+
+def both(a: Expression,b: Expression) -> Expression:
+    return choose(a,b,literal(Value.flag(false)))
+
+
+pub def routing(figure: Figure) -> Switches:
+    """One signal. Route, learner feedback and the matching download are independent decisions."""
+    down = state("loss")
+    bypass = state("skip")
+    slow = state("slow")
+    aqua = state("aqua")
+    return Switches(name="network",controls=figure.controls,outputs=[
+        Outcome(name="via",when=negate(bypass),exclusive="route"),
+        Outcome(name="direct",when=bypass,exclusive="route"),
+        Outcome(name="offline",when=down),
+        Outcome(name="blocked",when=both(down,negate(bypass)),exclusive="message"),
+        Outcome(name="twohop",when=both(negate(down),negate(bypass)),exclusive="message"),
+        Outcome(name="onehop",when=bypass,exclusive="message"),
+        Outcome(name="paused",when=state("hold")),
+        Outcome(name="longflight",when=slow),
+        Outcome(name="turquoise",when=aqua),
+        Outcome(name="signal",when=both(negate(slow),negate(aqua)),exclusive="project"),
+        Outcome(name="signal-slow",when=both(slow,negate(aqua)),exclusive="project"),
+        Outcome(name="signal-aqua",when=both(negate(slow),aqua),exclusive="project"),
+        Outcome(name="signal-slow-aqua",when=both(slow,aqua),exclusive="project"),
+    ])
+
+
+pub def plan() -> SwitchTable:
+    approved = routing(network()).compile().unwrap()
+    return approved.reopen(approved.save().unwrap()).unwrap()
+
+
+pub def network_styles(t: Transmission) -> str:
+    score = t.flight()
+    end = score.duration
+    distance = score.sample(end).value("distance")
+    assert score.sample(0).value("distance")==0 and distance==1000
+    assert score.sample(end//2).value("distance")==500
+    rules = [
+        show("direct"),show("via"),show("offline"),
+        show("blocked"),show("twohop"),show("onehop"),
+        show("signal"),show("signal-slow"),show("signal-aqua"),show("signal-slow-aqua"),
+        PaintRule(outcome="blocked",target="via",appearance="color:#fa695c;stroke-dasharray:10 12"),
+        PaintRule(outcome="blocked",target="via spark",appearance="display:none"),
+        PaintRule(outcome="paused",target="spark",appearance="animation-play-state:paused"),
+        PaintRule(outcome="longflight",target="orbit",appearance="--period:"+str(end*40)+"ms"),
+        PaintRule(outcome="turquoise",target="orbit",appearance="color:#65ffe8"),
+    ]
+    return appearance(t.ink,end,distance)+paint(plan(),rules).unwrap()
+
+
+pub def sky_map(prefix: str="") -> str:
+    return render(sky(prefix))
+
+
+pub def instrument(t: Transmission) -> str:
+    return styled(network(),network_styles(t))
+
+
+pub def standalone() -> str:
+    return browser_page("Signal · Pallay Motion",network(),"body{margin:3vw;background:#060615}"+network_styles(edition()),"network")
+
+
+def main() -> None:
+    Path("signal-panel.comic").write_text(plan().save().unwrap(),encoding="utf-8",errors="strict",newline=None).unwrap()
+    Path("signal.html").write_text(standalone(),encoding="utf-8",errors="strict",newline=None).unwrap()
