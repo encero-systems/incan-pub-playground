@@ -142,245 +142,81 @@ function mount(plan,root,options={}){
   return {dispatch,getState:()=>({...state}),destroy:()=>listeners.forEach(([el,type,handler])=>el.removeEventListener(type,handler))};
 }
 
-const plan={"schema":"pallay.browser-plan.v1","name":"hello","semanticContract":"hello","state":[],"transitions":[],"presentations":[],"events":[],"activities":[]};
-function playback(){
-const openIndex=document.getElementById("openIndex");
-const closeIndex=document.getElementById("closeIndex");
-const lessonIndex=document.getElementById("lessonIndex");
-const findLesson=document.getElementById("findLesson");
-const emptyIndex=document.getElementById("emptyIndex");
-function filterIndex(){
-const query=findLesson.value.trim().toLowerCase();
-let hits=0;
-for(const link of lessonIndex.querySelectorAll("a")){
-link.hidden=(!link.textContent.toLowerCase().includes(query));
-if((!link.hidden)){
-hits=(hits+1);
+const plan={"schema":"pallay.browser-plan.v1","name":"chapter","semanticContract":"chapter","state":[],"transitions":[],"presentations":[],"events":[],"activities":[]};
+function readChapter(){
+const one=document.getElementById("one");
+const two=document.getElementById("two");
+const edited=document.getElementById("edited");
+const download=document.getElementById("download");
+const screen=document.getElementById("screen");
+const run=document.getElementById("run");
+const swap=document.getElementById("swap");
+const reset=document.getElementById("reset");
+const copy=document.getElementById("copy");
+const save=document.getElementById("save");
+const hello=document.getElementById("hello");
+const quiet=document.getElementById("quiet");
+const strings=edited.querySelectorAll(".amber");
+function fileLink(link,program){
+link.href=("data:text/plain;charset=utf-8,"+encodeURIComponent((program.textContent+"\n")));
 }
+fileLink(save,hello);
+function literal(input){
+const raw=input.value.replaceAll("\\","\\\\").replaceAll("\"","\\\"");
+return (("\""+raw)+"\"");
 }
-for(const heading of lessonIndex.querySelectorAll("nav > small")){
-heading.hidden=(query.length>0);
-}
-emptyIndex.hidden=(hits>0);
-}
-function showIndex(){
-findLesson.value="";
-filterIndex();
-lessonIndex.showModal();
-lessonIndex.querySelector("[aria-current]").scrollIntoView({block:"nearest"});
-}
-function hideIndex(){
-lessonIndex.close();
-}
-openIndex.addEventListener("click",showIndex);
-closeIndex.addEventListener("click",hideIndex);
-findLesson.addEventListener("input",filterIndex);
-const sky=document.querySelector("[data-motion-slot=sky]");
-const clock=document.getElementById("skyClock");
-function toggleSky(){
-sky.motion.command("toggle");
-clock.textContent=(sky.motion.status().paused?"Resume sky":"Pause sky");
-}
-function syncSky(){
-clock.hidden=reduce.matches;
-clock.textContent="Pause sky";
-}
-const reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
-reduce.addEventListener("change",syncSky);
-clock.addEventListener("click",toggleSky);
-syncSky();
-}
-playback();
-
-function firstContact(){
-function byId(id){
-return document.getElementById(id);
-}
-const stage=byId("stage");
-const transcript=byId("transcript");
-const statusLine=byId("statusLine");
-const person=byId("person");
-const recipient=byId("recipient");
-const repair=byId("repair");
-const save=byId("save");
-const send=byId("send");
-const next=byId("next");
-const hint=byId("hint");
-const expression=byId("expression");
-const extra1=byId("extra1");
-const extra2=byId("extra2");
-const listing0=byId("listing0");
-const finish=byId("finish");
-let step=-1;
-let fixed=false;
-function greet(name){
-return (("Hello, "+name)+"!");
-}
-function run(){
-if(!(!send.disabled))return;
-const testing=(step===2);
-const message=greet(person.value.trim());
-function candidate(input){
-return (fixed?greet(input):"Hello, Universe!");
-}
-const first=candidate("Universe");
-const ada=candidate("Ada");
-const passed=((ada==="Hello, Ada!")&&(first==="Hello, Universe!"));
-transcript.textContent=(testing?((first+"\n")+ada):message);
-statusLine.textContent=(testing?(passed?"2 of 2 passed":"1 of 2 passed"):"Program output");
-stage.dataset.state=((testing&&(!passed))?"failed":"sent");
-next.hidden=testing;
-next.textContent=((step===0)?"Pass a name →":"Test it →");
-finish.hidden=(!(testing&&passed));
-repair.hidden=(!testing);
-repair.textContent=(fixed?"Restore bug":"Use {name}");
-hint.textContent=["The quotes mark the text in your program. Notice how they disappear from the output.","greet returns the new text. println displays it. Change the name and run it again.",(passed?"Universe would pass with either version. Ada proves the function uses the name you give it.":"Ada got Universe too. The quoted text never changes. Choose Use {name} to insert the argument, then test again.")][step];
-const mount=document.querySelector("[data-motion-slot=signal]");
-if(mount.motion){
-mount.motion.command("restart");
-}
-}
-function refresh(){
-const testing=(step===2);
-const name=person.value.trim();
-const valid=(testing||(name.length>0));
-stage.dataset.state="ready";
-statusLine.textContent="Incus  /  standing by";
-transcript.textContent=(testing?"Two calls. Two names.":"Hi, I’m Incus.");
-finish.hidden=true;
-next.hidden=true;
-recipient.hidden=testing;
-send.disabled=(!valid);
-send.textContent=(testing?"▶  Test both":"▶  Run");
-save.hidden=(!valid);
-expression.textContent=(fixed?"f\"Hello, {name}!\"":"\"Hello, Universe!\"");
-listing0.hidden=(!(step===0));
-extra1.hidden=(!(step===1));
-extra2.hidden=(!testing);
-for(let i=0;i<3;i++){
-const here=(step===i);
-byId(("tab"+i)).setAttribute("aria-pressed",String(here));
-byId(("notes"+i)).hidden=(!here);
-byId(("chapter"+i)).hidden=(!here);
-}
-for(const arg of document.querySelectorAll(".argument")){
-arg.textContent=name.replaceAll("\\","\\\\").replaceAll("\"","\\\"");
-}
-const text=byId(("listing"+step)).textContent;
-save.href=("data:text/plain;charset=utf-8,"+encodeURIComponent((text+"\n")));
-hint.textContent=(valid?["Run the program to send your greeting to Incus.","Follow the highlighted name from the call to the returned text.",(fixed?"The f makes this a formatted string. Test the change with both names.":"We expect Hello, Universe! first and Hello, Ada! second.")][step]:"Enter a name to run your greeting.");
-}
-function show(page){
-if(!(!(page===step)))return;
-step=page;
-if(((step===1)&&(person.value==="Universe"))){
-person.value="Ada";
-}
-fixed=false;
-repair.hidden=true;
-refresh();
-}
-byId("tab0").addEventListener("click",(()=>(show(0))));
-byId("tab1").addEventListener("click",(()=>(show(1))));
-byId("tab2").addEventListener("click",(()=>(show(2))));
 function change(){
-fixed=(!fixed);
-repair.textContent=(fixed?"Restore bug":"Use {name}");
-refresh();
+strings[0].textContent=literal(one);
+strings[1].textContent=literal(two);
+fileLink(download,edited);
+screen.textContent="Run to see both lines.";
+screen.dataset.ready="no";
 }
-person.addEventListener("input",refresh);
-person.addEventListener("focus",(()=>(person.select())));
-person.addEventListener("keydown",((e)=>((((e.key==="Enter")&&(!e.isComposing))&&run()))));
-repair.addEventListener("click",change);
-send.addEventListener("click",run);
-next.addEventListener("click",(()=>(show((step+1)))));
-show(0);
+function show(){
+screen.textContent=((one.value+"\n")+two.value);
+screen.dataset.ready="yes";
 }
-firstContact();
-
-function codeView(){
-const programText=document.getElementById("programText");
-const copySource=document.getElementById("copySource");
-const getSource=document.getElementById("getSource");
-const programView=document.getElementById("programView");
-const switchView=document.getElementById("switchView");
-const runNote=document.getElementById("runNote");
-const download=document.getElementById("save");
-function highlight(target,source){
-target.replaceChildren();
-const terms=["def","return","pub","if","else","match","enum","model","mut","for","in","continue","and","or","true","false"];
-const types=["int","bool","list","str","None","Heading","Sample"];
-const pattern=new RegExp("(f?\"(?:\\\\.|[^\"\\\\])*\"|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+)","g");
-for(const piece of source.split(pattern)){
-const part=document.createElement("span");
-part.textContent=piece;
-if(terms.includes(piece)){
-part.className="syntax-key";
+function exchange(){
+const first=one.value;
+one.value=two.value;
+two.value=first;
+change();
 }
-if(types.includes(piece)){
-part.className="syntax-type";
+function restore(){
+one.value=one.defaultValue;
+two.value=two.defaultValue;
+change();
 }
-if(piece.includes("\"")){
-part.className="syntax-text";
-}
-target.append(part);
-}
-}
-for(const sample of document.querySelectorAll(".sample-code")){
-highlight(sample,sample.textContent);
-}
-const rows=document.querySelectorAll(".follow");
-const followNote=document.getElementById("followNote");
-function showRow(choice){
-for(const button of rows){
-button.setAttribute("aria-pressed",String((button===choice)));
-}
-for(const line of document.querySelectorAll(".sample-code")){
-line.dataset.active=(line.id===choice.dataset.line);
-}
-highlight(document.getElementById("worked1"),(("    println("+choice.textContent)+")"));
-followNote.textContent=choice.dataset.note;
-}
-for(const button of rows){
-button.closest("tr").addEventListener("click",(()=>(showRow(button))));
-}
-showRow(rows[0]);
-function display(){
-const code=(location.hash==="#code");
-const practice=(location.hash==="#practice");
-const mode=(code?"code":(practice?"practice":"learn"));
-programView.hidden=(!code);
-document.body.dataset.view=mode;
-for(const tab of document.querySelectorAll(".chapter-actions a")){
-tab.setAttribute("aria-current",String((tab.hash===("#"+mode))));
-}
-for(const link of document.querySelectorAll("#lessonIndex .lesson-link,.turn-page a")){
-link.hash=(code?"#code":"");
-}
-window.scrollTo(0,0);
-if(!code)return;
-copySource.textContent="Copy code";
-getSource.hidden=download.hidden;
-copySource.hidden=download.hidden;
-runNote.hidden=download.hidden;
-getSource.href=download.href;
-const raw=decodeURIComponent(download.href.split(",")[1]);
-highlight(programText,(download.hidden?"Enter a name in the lesson to see your program.":raw));
-}
-async function copy(){
+one.addEventListener("input",change);
+one.addEventListener("keydown",((event)=>(((event.key==="Enter")&&show()))));
+two.addEventListener("input",change);
+two.addEventListener("keydown",((event)=>(((event.key==="Enter")&&show()))));
+run.addEventListener("click",show);
+swap.addEventListener("click",exchange);
+reset.addEventListener("click",restore);
+change();
+async function clipboard(){
 try{
-(await navigator.clipboard.writeText(programText.textContent));
-copySource.textContent="Copied";
+(await navigator.clipboard.writeText((hello.textContent+"\n")));
+copy.textContent="Copied";
 }catch(err){
-const selection=window.getSelection();
-selection.selectAllChildren(programText);
-copySource.textContent="Text selected";
+window.getSelection().selectAllChildren(hello);
+copy.textContent="Selected";
 }
 }
-copySource.addEventListener("click",copy);
-window.addEventListener("hashchange",display);
-display();
+copy.addEventListener("click",clipboard);
+const sky=document.querySelector("[data-motion-slot=sky]");
+function pause(){
+if(!sky.motion)return;
+sky.motion.command("toggle");
+quiet.textContent=(sky.motion.status().paused?"Resume sky":"Pause sky");
 }
-codeView();
+quiet.addEventListener("click",pause);
+for(const button of document.querySelectorAll(".replay")){
+const stage=document.querySelector((("[data-motion-slot="+button.dataset.scene)+"]"));
+button.addEventListener("click",(()=>((stage.motion&&stage.motion.command("restart")))));
+}
+}
+readChapter();
 
 })()
