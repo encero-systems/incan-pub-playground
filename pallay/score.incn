@@ -1,0 +1,246 @@
+"""Experimental Incan motion score. Frame zero is the first sample, N the arrival."""
+
+pub model Span:
+    pub channel: str
+    pub start: int
+    pub length: int
+    pub stop: int
+    pub first: int
+    pub last: int
+    pub smooth: bool
+    pub returning: bool = false
+
+    pub def shifted(self, delta: int) -> Span:
+        return Span(channel=self.channel, start=self.start+delta, length=self.length,
+                    stop=self.stop+delta, first=self.first, last=self.last, smooth=self.smooth, returning=self.returning)
+
+    pub def sample(self, frame: int) -> int:
+        age = min([frame,self.stop]) - self.start
+        if age <= 0:
+            return self.first
+        if age >= self.length:
+            return self.last
+        if not self.smooth:
+            return self.first + (self.last-self.first)*age//self.length
+        k = age*1000//self.length
+        phase = k*k*(3000-2*k)//1000000
+        # A return leg subtracts the same quantized displacement as its outward leg.
+        if self.returning:
+            return self.first - (self.first-self.last)*phase//1000
+        return self.first + (self.last-self.first)*phase//1000
+
+pub model Motion:
+    """A reusable group of channel changes relative to one start."""
+    pub duration: int
+    pub spans: list[Span] = []
+    pub error: str = ""
+
+    pub def delayed(self, frames: int) -> Motion:
+        """A negative offset starts a movement before its cue."""
+        mut shifted: list[Span] = []
+        for span in self.spans:
+            shifted.append(span.shifted(frames))
+        return Motion(duration=max([0,self.duration+frames]), spans=shifted, error=self.error)
+
+    pub def until(self, frames: int) -> Motion:
+        """Cancel pending actions and freeze active ones without rescaling their curves."""
+        if frames<0:
+            return Motion(duration=0,error="Negative cancellation time")
+        mut kept: list[Span] = []
+        for span in self.spans:
+            if span.start < frames:
+                kept.append(Span(channel=span.channel,start=span.start,length=span.length,
+                                 stop=min([span.stop,frames]),first=span.first,last=span.last,smooth=span.smooth,returning=span.returning))
+        return Motion(duration=min([frames,self.duration]),spans=kept,error=self.error)
+
+def change(key: str, a: int, b: int, frames: int, smooth: bool) -> Motion:
+    if key=="" or frames<=0:
+        return Motion(duration=0,error=f"Name the channel and give {key} a positive duration")
+    return Motion(duration=frames,spans=[Span(channel=key,start=0,length=frames,stop=frames,
+                                              first=a,last=b,smooth=smooth)])
+
+pub def tween(key: str, a: int, b: int, frames: int) -> Motion:
+    """Ease between endpoints with a cubic smoothstep on a 1,000-unit grid."""
+    return change(key,a,b,frames,true)
+
+pub def linear(key: str, a: int, b: int, frames: int) -> Motion:
+    return change(key,a,b,frames,false)
+
+pub def fade_in(key: str, frames: int) -> Motion:
+    return tween(key,0,1000,frames)
+
+pub def wait(frames: int) -> Motion:
+    if frames<0:
+        return Motion(duration=0,error="Wait requires a nonnegative duration")
+    return Motion(duration=frames)
+
+def compose(parts: list[Motion], serial: bool, gap: int) -> Motion:
+    if gap<0:
+        return Motion(duration=0,error="Stagger requires a nonnegative gap")
+    mut cursor = 0
+    mut length = 0
+    mut spans: list[Span] = []
+    for part in parts:
+        if part.error!="":
+            return Motion(duration=0,error=part.error)
+        if len(spans)+len(part.spans)>4096:
+            return Motion(duration=0,error="Split groups larger than 4096 actions")
+        for span in part.spans:
+            spans.append(span.shifted(cursor))
+        length = max([length,cursor+part.duration])
+        if serial:
+            cursor = length
+        else:
+            cursor += gap
+    return Motion(duration=length,spans=spans)
+
+pub def sequence(parts: list[Motion]) -> Motion:
+    return compose(parts,true,0)
+
+pub def together(parts: list[Motion]) -> Motion:
+    return compose(parts,false,0)
+
+pub def stagger(gap: int, parts: list[Motion]) -> Motion:
+    return compose(parts,false,gap)
+
+pub def repeat(count: int, part: Motion) -> Motion:
+    if count<1 or count>4096 or count*len(part.spans)>4096:
+        return Motion(duration=0,error="Use a finite repeat of 1 to 4096 actions")
+    mut copies: list[Motion] = []
+    for i in range(count):
+        copies.append(part)
+    return sequence(copies)
+
+pub def swing(key: str, a: int, b: int, frames: int, hold: int=0, back: int=0) -> Motion:
+    """Ease out, linger, then retrace the same distance. Zero back mirrors the duration."""
+    mut length = back.clone()
+    if back==0:
+        length = frames.clone()
+    if length<=0:
+        return Motion(duration=0,error=f"Invalid return duration for {key}")
+    leg = Span(channel=key,start=0,length=length,stop=length,first=b,last=a,smooth=true,returning=true)
+    return sequence([tween(key,a,b,frames),wait(hold),Motion(duration=length,spans=[leg])])
+
+pub model Anchor:
+    pub name: str
+    pub relative: bool
+    pub parent: str
+    pub offset: int
+
+pub model Entry:
+    pub cue: str
+    pub motion: Motion
+
+pub model Pose:
+    """An independent sample with explicit defaults available for optional layers."""
+    pub values: dict[str,int]
+    pub cues: dict[str,int]
+    pub frame: int
+
+    pub def value(self, key: str) -> int:
+        return self.values[key]
+
+    pub def optional(self, key: str, fallback: int=0) -> int:
+        if key in self.values:
+            return self.values[key]
+        return fallback
+
+    pub def reached(self, cue: str) -> bool:
+        return self.frame >= self.cues[cue]
+
+pub model Score:
+    """A checked schedule. Sampling has no cursor and triggers no side effects."""
+    pub cues: dict[str,int]
+    pub spans: list[Span]
+    pub duration: int
+
+    pub def start_of(self, name: str) -> int:
+        return self.cues[name]
+
+    pub def cycle(self, frame: int) -> Pose:
+        """Sample a repeating gesture on [0, duration)."""
+        assert self.duration>0
+        return self.sample(frame%self.duration)
+
+    pub def sample(self, frame: int) -> Pose:
+        mut values: dict[str,int] = {}
+        mut starts: dict[str,int] = {}
+        for span in self.spans:
+            key = span.channel.clone()
+            # Hold the earliest starting value before the first movement, then
+            # choose the most recent started movement independent of author order.
+            mut use_span = true
+            if key in starts:
+                prior = starts[key].clone()
+                if prior>frame:
+                    use_span = span.start<prior
+                else:
+                    use_span = span.start<=frame and span.start>prior
+            if use_span:
+                starts[key] = span.start
+                values[key] = span.sample(frame)
+        return Pose(values=values,cues=self.cues,frame=frame)
+
+pub model Scene:
+    """Direct relative to named cues. Resolve once before drawing any frames."""
+    pub anchors: list[Anchor] = []
+    pub entries: list[Entry] = []
+
+    pub def cue(mut self, name: str, frame: int) -> None:
+        self.anchors.append(Anchor(name=name,relative=false,parent="",offset=frame))
+
+    pub def after(mut self, name: str, parent: str, frames: int) -> None:
+        self.anchors.append(Anchor(name=name,relative=true,parent=parent,offset=frames))
+
+    pub def at(mut self, cue: str, motion: Motion) -> None:
+        self.entries.append(Entry(cue=cue,motion=motion))
+
+    def positions(self) -> Result[dict[str,int],str]:
+        mut names: list[str] = []
+        for anchor in self.anchors:
+            if anchor.name=="" or anchor.name in names:
+                return Err(f"Missing or duplicate cue {anchor.name}")
+            names.append(anchor.name)
+        mut times: dict[str,int] = {}
+        for i in range(len(names)):
+            before = len(times)
+            for anchor in self.anchors:
+                if anchor.name in times:
+                    continue
+                if not anchor.relative:
+                    times[anchor.name] = anchor.offset
+                elif anchor.parent not in names:
+                    return Err(f"{anchor.name} depends on missing cue {anchor.parent}")
+                elif anchor.parent in times:
+                    times[anchor.name] = times[anchor.parent] + anchor.offset
+            if len(times)==before:
+                break
+        for anchor in self.anchors:
+            if anchor.name not in times:
+                return Err(f"Cyclic cue dependency at {anchor.name} via {anchor.parent}")
+        return Ok(times)
+
+    pub def resolve(self) -> Result[Score,str]:
+        times = self.positions()?
+        mut spans: list[Span] = []
+        mut duration = 0
+        for anchor in self.anchors:
+            duration = max([duration,times[anchor.name]])
+        for entry in self.entries:
+            if entry.cue not in times:
+                return Err(f"Missing action cue {entry.cue}")
+            if entry.motion.error!="":
+                return Err(f"At {entry.cue} · {entry.motion.error}")
+            if len(spans)+len(entry.motion.spans)>4096:
+                return Err(f"At {entry.cue} · split scenes larger than 4096 actions")
+            start = times[entry.cue].clone()
+            duration = max([duration,start+entry.motion.duration])
+            for relative in entry.motion.spans:
+                if relative.channel=="" or relative.length<=0 or relative.stop<=relative.start or relative.stop>relative.start+relative.length:
+                    return Err(f"At {entry.cue} · invalid span for {relative.channel}")
+                span = relative.shifted(start)
+                for other in spans:
+                    if span.channel==other.channel and span.start<other.stop and other.start<span.stop:
+                        return Err(f"At {entry.cue} · overlapping writes to {span.channel}. Sequence them or use separate layers.")
+                spans.append(span)
+        return Ok(Score(cues=times,spans=spans,duration=duration))

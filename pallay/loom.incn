@@ -1,0 +1,143 @@
+"""One loom for the print master, compact mark and browser material."""
+from document.tree import DocumentNode
+from document.illustration import (
+    start, layer, band, drawing, render, resources, gradient, stop, paint, shift, rotate, scale, tile
+)
+
+
+pub model Loom:
+    pub pitch: int = 186
+    pub half_length: int = 458
+    pub radius: int = 30
+
+    pub def attributes(self) -> str:
+        return f'{self.pitch} {self.half_length} {self.radius}'
+
+
+pub model Strand:
+    pub name: str
+    pub color: str
+    pub dark: str
+    pub light: str
+
+
+pub def palette() -> list[Strand]:
+    return [
+        Strand(name="sun",color="#ff7305",dark="#cc4500",light="#ffb02f"),
+        Strand(name="lagoon",color="#00b6bf",dark="#007780",light="#67eaec"),
+        Strand(name="iris",color="#9460d9",dark="#7346ad",light="#cfa2ff"),
+        Strand(name="ember",color="#ff850b",dark="#d34d00",light="#ffca49"),
+        Strand(name="coral",color="#f34832",dark="#cf321b",light="#ff9375"),
+        Strand(name="cobalt",color="#1976ef",dark="#1250b8",light="#68c7ff"),
+    ]
+
+
+def braid() -> DocumentNode:
+    """Two interlacing directions, each made of individual filaments."""
+    mut rows: list[DocumentNode] = []
+    for j in range(-2,5):
+        for i in range(-2,5):
+            if (i+j)%2==0:
+                x = 24*i
+                y = 12*j
+                mut sign = 1.0
+                if j%2!=0:
+                    sign = -1.0
+                spindle = start(-23,0).bend(-5,-12,23,0).bend(5,12,-23,0)
+                mut filaments = [spindle.fill("#130702",47)]
+                for k in range(13):
+                    offset = k-6
+                    mut ink = "#180600"
+                    mut strength = 21
+                    if k>0 and k<7:
+                        ink = "#fff8d5"
+                        strength = 22+(k*43+i*7+j*31+800)%49
+                    filaments.append(start(-21,0).bend(0,offset*2,21,0).stroke(ink,0.92,strength))
+                rows.append(layer(filaments,at=shift(x,y)+scale(1.0,sign)+rotate(26.565)))
+    return tile("basket",48,24,scale(0.68,0.68),rows)
+
+
+def material(s: Strand) -> DocumentNode:
+    return gradient(s.name+"-silk",[
+        stop(0,s.dark),stop(18,s.color),stop(37,s.light),stop(62,s.color),stop(93,s.dark),stop(100,"#181018"),
+    ])
+
+
+def tips(s: Strand, n: int, cloth: Loom) -> DocumentNode:
+    mut fibers: list[DocumentNode] = []
+    for tip in [-1,1]:
+        for k in range(19):
+            y = -24+(k*29+n*7)%49
+            first = tip*(cloth.half_length-14)
+            last = tip*(cloth.half_length+2+(k*17+n*3)%11)
+            dy = y+((k*31+n*2)%13)-6
+            ink = [s.color,s.light,s.dark][k%3]
+            fibers.append(start(first,y).bend(tip*cloth.half_length,dy,last,dy+k%3-1).stroke(ink,1.3,90))
+    return layer(fibers)
+
+
+def ribbon(s: Strand, n: int, detailed: bool, paper: bool, mono: bool) -> DocumentNode:
+    mut angle = 0.0
+    mut lane = n-1
+    if n>=3:
+        angle = 90.0
+        lane = 4-n
+    cloth = Loom()
+    mut radius = 36
+    mut gap = 48
+    if detailed:
+        radius = cloth.radius
+        gap = 29
+    mut rows: list[DocumentNode] = []
+    mut begin = -cloth.half_length
+    for crossing in range(4):
+        # The second set is rotated 90 degrees so its local lane index is reversed.
+        if crossing<3 and (n+crossing)%2!=0:
+            continue
+        mut end = cloth.half_length.clone()
+        if crossing<3:
+            end = (crossing-1)*cloth.pitch-gap
+        mut fill = s.color.clone()
+        if paper:
+            fill = s.dark.clone()
+        if mono:
+            fill = "currentColor"
+        if detailed:
+            fill = paint(s.name+"-silk")
+        mut r = 0
+        if begin== -cloth.half_length or end==cloth.half_length:
+            r = 13
+        rows.append(band(begin,-radius,end-begin,2*radius,fill,r))
+        if detailed:
+            rows.append(band(begin,-radius,end-begin,2*radius,paint("basket"),r,opacity=58))
+            for k in range(22):
+                y = -28+(k*17+3*n)%56
+                mut shade = "#fffae7"
+                if k%3==0:
+                    shade = "#110901"
+                thread = start(begin+6,y).bend((begin+end)//2,y+k%5-2,end-6,y)
+                rows.append(thread.stroke(shade,0.64,24))
+            if begin!= -cloth.half_length:
+                rows.append(band(begin,-radius,46,2*radius,paint("shade")))
+            if end!=cloth.half_length:
+                rows.append(band(-end,-radius,46,2*radius,paint("shade"),at=scale(-1.0,1.0)))
+        begin = end+gap*2
+    if detailed:
+        rows.append(tips(s,n,cloth))
+    return layer(rows,at=rotate(angle)+shift(0,lane*cloth.pitch),name=s.name)
+
+
+pub def logo(detailed: bool, paper: bool, mono: bool) -> str:
+    mut parts: list[DocumentNode] = []
+    strands = palette()
+    if detailed:
+        shade = gradient("shade",[stop(0,"#000",85),stop(38,"#000",36),stop(100,"#000",0)],100,0)
+        mut dyes = [shade,braid()]
+        for s in strands:
+            dyes.append(material(s))
+        parts.append(resources(dyes))
+    mut threads: list[DocumentNode] = []
+    for n in range(6):
+        threads.append(ribbon(strands[n],n,detailed,paper,mono))
+    parts.append(layer(threads,at=rotate(45.0)))
+    return render(drawing("Pallay",1000,1000,parts,x=-500,y=-500))
