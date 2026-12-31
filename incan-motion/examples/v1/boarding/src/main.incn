@@ -1,0 +1,47 @@
+type Seat = newtype int
+type Gate = newtype int
+
+model Ticket:
+    name: str
+    gate: Gate
+    seat: Seat
+
+def reserve(seat: Seat) -> Result[Seat, str]:
+    if seat.0 < 1 or seat.0 > 60:
+        return Err("Choose a seat from 1 to 60")
+    return Ok(seat)
+
+def issue(name: str, gate: Gate, seat: Seat) -> Result[Ticket, str]:
+    number = reserve(seat)?
+    return Ok(Ticket(name=name, gate=gate, seat=number))
+
+def move(ticket: Ticket, seat: Seat) -> Result[Ticket, str]:
+    number = reserve(seat)?
+    return Ok(Ticket(name=ticket.name, gate=ticket.gate, seat=number))
+
+def display(ticket: Ticket) -> str:
+    return f"{ticket.name} · Gate {ticket.gate.0} · Seat {ticket.seat.0}"
+
+def main() -> None:
+    match issue("Ada", Gate(7), Seat(42)):
+        case Ok(ticket): println(display(ticket))
+        case Err(reason): println(reason)
+
+module tests:
+    from std.testing import assert_eq
+
+    def test_assignment() -> None:
+        ticket = issue("Ada", Gate(7), Seat(42)).unwrap()
+        assert_eq(display(ticket), "Ada · Gate 7 · Seat 42")
+
+    def test_change() -> None:
+        ticket = issue("Ada", Gate(7), Seat(42)).unwrap()
+        changed = move(ticket, Seat(18)).unwrap()
+        assert_eq(display(changed), "Ada · Gate 7 · Seat 18")
+        assert_eq(ticket.seat.0, 42)
+
+    def test_limits() -> None:
+        assert_eq(reserve(Seat(0)).is_err(), true)
+        assert_eq(reserve(Seat(1)).is_ok(), true)
+        assert_eq(reserve(Seat(60)).is_ok(), true)
+        assert_eq(reserve(Seat(61)).is_err(), true)

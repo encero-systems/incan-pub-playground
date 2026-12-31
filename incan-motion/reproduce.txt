@@ -1,0 +1,44 @@
+Incan v1 calibration | Run from a fresh extraction of benchmarks.zip
+Use an installed Incan 0.6 toolchain. Record incan --version and the host.
+These are correctness exercises. They do not measure other languages.
+
+DEVELOP
+From examples/v1/boarding, start with the supplied unmodified source.
+
+oven check src/main.incn
+oven test src/main.incn
+oven run src/main.incn
+
+Save a copy of src/main.incn outside the project. In main only, replace
+issue("Ada", Gate(7), Seat(42)) with issue("Ada", Seat(42), Gate(7)).
+Leave all test inputs unchanged.
+
+oven check src/main.incn
+
+Expect a nonzero result and two type mismatches, one for each argument.
+Query the clean baseline for reserve's callers. A project with type errors
+may not have a current checked graph. Never present an old graph as current.
+Restore the original source bytes before querying or rerunning the check.
+
+incan inspect codegraph src --query callers reserve
+oven check src/main.incn
+oven test src/main.incn
+oven run src/main.incn
+
+Expect issue, move and four boundary calls. Confirm test_assignment,
+test_change and test_limits pass. Verify the output names Ada, gate 7, seat 42.
+
+RUN
+From the archive root run:
+
+incan run transform.incn
+
+Expect 256 accounts checked. Every account has 4096 rows, with 1024 cycles
+of 125 - 25 + 30 - 10 cents for a total of 122880 cents. The command includes
+compilation. Never report that command's total as native execution time.
+
+DELEGATE
+Use a new copy of examples/v1/boarding. Give a fresh agent boarding-task.txt.
+Use tasks.comic, validation.comic and cases.comic to check its report against
+the actual patch. Keep the evaluator separate. This public task cannot count
+toward unseen-task success rates. See methodology.txt for trial controls.
